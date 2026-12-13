@@ -652,7 +652,7 @@ def cmd_records_purge(args: argparse.Namespace) -> int:
     if daemon.probe():
         raise CliError("stop the gateway first: tutee capture stop")
     if not args.yes:
-        print("This deletes every capture, run, adapter, and deployment.")
+        print("This deletes every capture, teacher example, run, adapter, and deployment.")
         if input("Type 'purge' to continue: ").strip() != "purge":
             print("aborted")
             return 0
@@ -662,14 +662,17 @@ def cmd_records_purge(args: argparse.Namespace) -> int:
     finally:
         conn.close()
     runs = paths.runs_dir()
-    if runs.exists():
-        shutil.rmtree(runs, ignore_errors=True)
+    teacher_data = paths.teacher_dir()
+    for directory in (runs, teacher_data):
+        if directory.exists():
+            shutil.rmtree(directory, ignore_errors=True)
     paths.ensure()
     print(
         "purged: "
         + ", ".join(f"{key} {value}" for key, value in counts.items())
     )
     print(f"run files removed from {runs}")
+    print(f"teacher examples removed from {teacher_data}")
     return 0
 
 

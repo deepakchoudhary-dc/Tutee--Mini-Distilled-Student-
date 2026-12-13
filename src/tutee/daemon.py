@@ -176,8 +176,8 @@ def run(port: int | None = None) -> int:
             pass
     stop = threading.Event()
     worker = idle.Worker(config, stop)
+    worker.start()
     if config.idle.enabled:
-        worker.start()
         log.info("idle training is enabled")
     try:
         gateway.serve()

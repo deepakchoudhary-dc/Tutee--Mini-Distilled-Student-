@@ -321,7 +321,7 @@ The thresholds are visible in `config.toml` and in the run manifest. They are de
 - API keys and authorization headers are forwarded but never stored. The ledger stores normalized instruction/answer text, not raw headers.
 - A best-effort secret scrubber redacts common key formats, private-key blocks, bearer tokens, URL passwords, and sensitive assignments before a row is written. It is a safety net, not a guarantee.
 - Capture bodies are capped (`app.capture_limit_kb`); oversized exchanges are forwarded but not stored.
-- Retention defaults to 30 days and 20,000 unique captures. `tutee records purge` deletes captures, runs, adapters, and deployments.
+- Retention defaults to 30 days and 20,000 unique captures; the gateway daemon enforces these limits hourly, even when idle training is off. `tutee records prune` applies them immediately. `tutee records purge` deletes captures, local-teacher examples, runs, adapters, and deployments.
 - Tutee sends no captured text anywhere. Local inference downloads model weights from Hugging Face on first use, then reads from the cache.
 - Generated code is never executed. The commit hook only writes a message into Git's message file.
 

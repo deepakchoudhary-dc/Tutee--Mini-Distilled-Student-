@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gzip
 import hmac
+import io
 import json
 import logging
 import threading
@@ -69,16 +70,17 @@ def _join_url(base: str, path: str) -> str:
     return base + path
 
 
-def _decompress(data: bytes, encoding: str) -> bytes:
+def _decompress(data: bytes, encoding: str, limit: int) -> bytes:
     encoding = (encoding or "").lower()
     if "gzip" in encoding:
         try:
-            return gzip.decompress(data)
-        except OSError:
+            with gzip.GzipFile(fileobj=io.BytesIO(data)) as stream:
+                return stream.read(limit + 1)
+        except (OSError, EOFError):
             return data
     if "deflate" in encoding:
         try:
-            return zlib.decompress(data)
+            return zlib.decompressobj().decompress(data, limit + 1)
         except zlib.error:
             return data
     return data
@@ -256,6 +258,7 @@ class Gateway:
                 if route is None:
                     self._json(404, {"error": {"type": "tutee_route", "message": "not found"}})
                     return
+                endpoint = route.path
                 query = urlsplit(self.path).query
                 if query:
                     route.path += "?" + query
@@ -337,7 +340,9 @@ class Gateway:
                 if response.status < 200 or response.status >= 300:
                     return
                 encoding = response.getheader("Content-Encoding", "")
-                decoded = _decompress(bytes(captured), encoding)
+                decoded = _decompress(bytes(captured), encoding, capture_limit)
+                if len(decoded) > capture_limit:
+                    return
                 answer = _answer(route.source, decoded, content_type)
                 if not answer.text.strip():
                     return
@@ -350,7 +355,7 @@ class Gateway:
                             request=request_view,
                             answer=answer,
                             client=_client_name(self.headers.get("User-Agent", "")),
-                            endpoint=route.path,
+                            endpoint=endpoint,
                         )
                     finally:
                         db.close()

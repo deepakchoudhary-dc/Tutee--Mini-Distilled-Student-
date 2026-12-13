@@ -3,6 +3,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
@@ -38,6 +39,35 @@ class IdleTests(unittest.TestCase):
                 answer=f"feat: add change {index}",
                 topic="commit-message",
             )
+
+    def test_retention_cleanup_applies_configured_age_limit(self):
+        self.cfg.app.retention_days = 1
+        self.cfg.app.max_records = 0
+        ledger.add_capture(
+            self.conn,
+            source="anthropic",
+            instruction="Write a commit message for an old change",
+            answer="fix: old",
+            topic="commit-message",
+            created_at="2020-01-01T00:00:00+00:00",
+        )
+        self.assertEqual(idle.prune_records(self.cfg), (1, 0))
+        self.assertEqual(ledger.stats(self.conn)["unique"], 0)
+
+    def test_worker_prunes_on_startup_when_idle_training_is_disabled(self):
+        self.cfg.idle.enabled = False
+        stop = Mock()
+        stop.is_set.return_value = False
+        stop.wait.return_value = True
+        with (
+            # A freshly booted machine: uptime is far below the hourly interval.
+            patch.object(idle.time, "monotonic", return_value=5.0),
+            patch.object(idle, "prune_records") as prune,
+            patch.object(idle, "tick") as tick,
+        ):
+            idle.Worker(self.cfg, stop).run()
+        prune.assert_called_once_with(self.cfg)
+        tick.assert_not_called()
 
     def test_ready_topic_is_a_candidate(self):
         self.fill()

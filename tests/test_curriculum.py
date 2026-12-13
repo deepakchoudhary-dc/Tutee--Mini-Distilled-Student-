@@ -177,6 +177,38 @@ class CurriculumTests(unittest.TestCase):
         self.assertEqual(plan.manifest["replay_added"], 1)
         self.assertTrue(any(row["fingerprint"] == "replay-only" for row in plan.train))
 
+    def test_replay_cannot_reintroduce_a_holdout_prompt(self):
+        self.fill()
+        _train, holdout = curriculum.split(self.rows(), self.cfg)
+        held_out = holdout[0]
+        prior = Path(self.temp.name) / "prior-leak"
+        (prior / "data").mkdir(parents=True)
+        write_jsonl(
+            prior / "data" / "train.jsonl",
+            [
+                {
+                    "instruction": held_out["instruction"],
+                    "answer": "different reference answer",
+                    "system": held_out["system"],
+                    "fingerprint": "same-prompt-different-answer",
+                }
+            ],
+        )
+        ledger.new_run(
+            self.conn,
+            run_id="run-prior-leak",
+            topic="commit-message",
+            base="base",
+            strategy="sft",
+            data_dir=prior / "data",
+        )
+
+        plan = curriculum.prepare(self.conn, self.cfg, "commit-message", "run-no-leak")
+        self.assertEqual(plan.manifest["replay_added"], 0)
+        self.assertFalse(
+            any(row["fingerprint"] == "same-prompt-different-answer" for row in plan.train)
+        )
+
     def test_teacher_rows_join_training_only(self):
         self.fill()
         self.cfg.teacher.enabled = True

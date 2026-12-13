@@ -12,6 +12,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -64,6 +65,14 @@ def running() -> dict[str, Any] | None:
     except OSError:
         pass
     return None
+
+
+def prune_records(cfg: settings.Config) -> tuple[int, int]:
+    conn = ledger.connect()
+    try:
+        return ledger.prune(conn, cfg.app.retention_days, cfg.app.max_records)
+    finally:
+        conn.close()
 
 
 def _age_hours(stamp: str) -> float:
@@ -239,11 +248,23 @@ class Worker(threading.Thread):
         self.stop = stop
 
     def run(self) -> None:
-        while not self.stop.wait(max(10, self.cfg.idle.poll_seconds)):
-            try:
-                tick()
-            except Exception:  # a background worker must not kill the gateway
-                log.exception("idle check failed")
+        # Prune once at startup, then hourly. A literal 0.0 would delay the
+        # first pass until the machine had been up for an hour.
+        last_prune = time.monotonic() - 3600
+        while not self.stop.is_set():
+            if time.monotonic() - last_prune >= 3600:
+                try:
+                    prune_records(self.cfg)
+                except Exception:
+                    log.exception("retention cleanup failed")
+                last_prune = time.monotonic()
+            if self.stop.wait(max(10, self.cfg.idle.poll_seconds)):
+                break
+            if self.cfg.idle.enabled:
+                try:
+                    tick()
+                except Exception:  # a background worker must not kill the gateway
+                    log.exception("idle check failed")
 
 
 def render(value: dict[str, Any]) -> str:

@@ -141,9 +141,13 @@ class CliTests(unittest.TestCase):
         code, out, _err = self.run_cli("records", "prune", "--days", "0", "--max", "0")
         self.assertEqual(code, 0)
         self.assertIn("remaining: 10", out)
+        teacher_file = Path(self.temp.name) / "teacher" / "commit-message.jsonl"
+        teacher_file.parent.mkdir(parents=True, exist_ok=True)
+        teacher_file.write_text('{"answer":"local practice data"}\n', encoding="utf-8")
         code, out, _err = self.run_cli("records", "purge", "--yes")
         self.assertEqual(code, 0)
         self.assertIn("purged", out)
+        self.assertFalse(teacher_file.exists())
 
 
 if __name__ == "__main__":

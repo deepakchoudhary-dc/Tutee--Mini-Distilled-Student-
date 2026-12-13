@@ -80,6 +80,10 @@ def _clean(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return result
 
 
+def _prompt_key(row: dict[str, Any]) -> str:
+    return digest((row.get("system") or "") + "\x00" + row.get("instruction", ""), 32)
+
+
 def split(
     rows: list[dict[str, Any]], cfg: Config
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -91,8 +95,7 @@ def split(
         )
     groups: dict[str, list[dict[str, Any]]] = {}
     for row in rows:
-        prompt = (row.get("system") or "") + "\x00" + row["instruction"]
-        groups.setdefault(digest(prompt, 32), []).append(row)
+        groups.setdefault(_prompt_key(row), []).append(row)
     ordered = sorted(groups, key=lambda key: digest(f"{cfg.fit.seed}:{key}", 32))
     holdout_target = max(cfg.fit.min_holdout, round(len(rows) * cfg.fit.holdout))
     max_holdout = len(rows) - cfg.fit.min_examples
@@ -188,13 +191,14 @@ def prepare(
     replay = _replay(conn, cfg, topic, run_id)
     known = {row["fingerprint"] for row in train}
     known.update(row["fingerprint"] for row in holdout)
+    holdout_prompts = {_prompt_key(row) for row in holdout}
     holdout_instructions = {row["instruction"] for row in holdout}
     added = 0
     for row in replay:
         fingerprint = row.get("fingerprint") or digest(
             row.get("instruction", "") + row.get("answer", ""), 32
         )
-        if fingerprint in known:
+        if fingerprint in known or _prompt_key(row) in holdout_prompts:
             continue
         item = dict(row)
         item.setdefault("fingerprint", fingerprint)

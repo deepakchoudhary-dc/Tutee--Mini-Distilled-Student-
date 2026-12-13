@@ -150,6 +150,7 @@ class Runtime:
         encoded = self.tokenizer(
             prompt,
             return_tensors="pt",
+            add_special_tokens=False,
             truncation=True,
             max_length=limit,
         )

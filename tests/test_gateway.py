@@ -1,3 +1,4 @@
+import gzip
 import http.client
 import json
 import os
@@ -140,6 +141,27 @@ class GatewayTests(unittest.TestCase):
         self.assertIn("feat: stream", answers)
         self.assertEqual(len(rows), 2)
         self.assertTrue(all(row["client"] == "claude-code" for row in rows))
+
+    def test_query_is_forwarded_but_not_persisted(self):
+        body = {
+            "model": "claude",
+            "messages": [{"role": "user", "content": "Explain the parser"}],
+        }
+        status, _data = self.post("/v1/messages?api_key=secret-value", body)
+        self.assertEqual(status, 200)
+        conn = ledger.connect()
+        try:
+            rows = ledger.captures(conn)
+        finally:
+            conn.close()
+        meta = json.loads(rows[0]["meta"])
+        self.assertEqual(meta["endpoint"], "/v1/messages")
+        self.assertNotIn("secret-value", rows[0]["meta"])
+
+    def test_decompression_is_bounded(self):
+        compressed = gzip.compress(b"x" * 1_000_000)
+        decoded = gateway._decompress(compressed, "gzip", 1024)
+        self.assertEqual(len(decoded), 1025)
 
     def test_openai_prefix(self):
         body = {
