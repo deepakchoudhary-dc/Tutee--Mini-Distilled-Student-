@@ -332,7 +332,7 @@ $env:PYTHONPATH = "$PWD\src"
 .\.venv\Scripts\python.exe -m unittest discover -s tests -t . -v
 ```
 
-The suite uses only the standard library. It covers config validation, hardware selection, scrubbing, SSE reassembly, topic grouping, ledger migrations, curriculum splits/frontier/replay/teacher merging, idle candidates, the gateway (including a fake upstream), client config edits, git hook installation, and the CLI with a fake trainer.
+The core suite uses only the standard library. It covers config validation, hardware selection, scrubbing, SSE reassembly, topic grouping, ledger migrations, curriculum splits/frontier/replay/teacher merging, the adoption gate, idle selection and job startup, daemon health/stop handling, first-run checks, the gateway (including a fake upstream), client config edits, git hook installation, and the CLI with a fake trainer. One optional smoke test runs the real trainer loop on a tiny CPU model when the ML stack is installed.
 
 ## License
 

@@ -121,6 +121,89 @@ class IdleTests(unittest.TestCase):
         self.fill(61)
         self.assertEqual(idle.candidates(self.conn, self.cfg)[0]["action"], "train")
 
+    def test_quiet_waits_for_idle_time_and_low_load(self):
+        with patch.object(idle.hardware, "user_idle_seconds", return_value=None):
+            self.assertFalse(idle.quiet(self.cfg)[0])
+        with patch.object(idle.hardware, "user_idle_seconds", return_value=60):
+            self.assertFalse(idle.quiet(self.cfg)[0])
+        with (
+            patch.object(idle.hardware, "user_idle_seconds", return_value=600),
+            patch.object(idle.hardware, "cpu_percent", return_value=5),
+            patch.object(idle.hardware, "gpu_percent", return_value=0),
+        ):
+            self.assertTrue(idle.quiet(self.cfg)[0])
+
+    def test_tick_starts_a_job_and_clears_the_lock(self):
+        self.fill()
+        during = {}
+
+        def fake_work(cfg, item, log_path):
+            during["lock"] = idle.lock_file().exists()
+            during["item"] = item
+            return 0
+
+        with (
+            patch.object(idle, "quiet", return_value=(True, "quiet")),
+            patch.object(idle.runtime, "missing_packages", return_value=[]),
+            patch.object(idle, "work", side_effect=fake_work),
+        ):
+            payload = idle.tick(self.cfg)
+
+        self.assertIsNotNone(payload)
+        self.assertEqual(payload["action"], "train")
+        self.assertEqual(during["item"]["topic"], "commit-message")
+        self.assertTrue(during["lock"])
+        self.assertFalse(idle.lock_file().exists())
+
+    def test_tick_does_nothing_when_the_machine_is_busy(self):
+        self.fill()
+        with (
+            patch.object(idle, "quiet", return_value=(False, "user active")),
+            patch.object(idle.runtime, "missing_packages", return_value=[]),
+            patch.object(idle, "work") as work,
+        ):
+            self.assertIsNone(idle.tick(self.cfg))
+        work.assert_not_called()
+
+    def test_work_teaches_then_trains_with_grade(self):
+        self.cfg.teacher.enabled = True
+        calls = []
+
+        def fake_run(command, log_path):
+            calls.append(command)
+            return 0
+
+        with (
+            patch.object(idle.runtime, "missing_packages", return_value=[]),
+            patch.object(idle, "_run", side_effect=fake_run),
+        ):
+            code = idle.work(
+                self.cfg,
+                {"action": "train", "topic": "commit-message"},
+                Path(self.temp.name) / "idle.log",
+            )
+
+        self.assertEqual(code, 0)
+        self.assertIn("teach", calls[0])
+        self.assertIn("train", calls[1])
+        self.assertIn("--grade", calls[1])
+
+    def test_work_grades_an_existing_run_without_teaching(self):
+        calls = []
+        with patch.object(
+            idle, "_run", side_effect=lambda command, log_path: calls.append(command) or 0
+        ):
+            code = idle.work(
+                self.cfg,
+                {"action": "grade", "run": "run-1"},
+                Path(self.temp.name) / "idle.log",
+            )
+
+        self.assertEqual(code, 0)
+        self.assertEqual(len(calls), 1)
+        self.assertIn("grade", calls[0])
+        self.assertIn("run-1", calls[0])
+
     def test_deployed_topic_is_not_trained_again(self):
         self.fill()
         ledger.new_run(
