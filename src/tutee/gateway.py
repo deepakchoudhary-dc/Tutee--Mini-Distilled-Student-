@@ -6,7 +6,6 @@ import gzip
 import hmac
 import json
 import logging
-import socket
 import threading
 import time
 import zlib
@@ -319,7 +318,7 @@ class Gateway:
                         elif chunk:
                             truncated = True
                     conn.close()
-                except (OSError, socket.timeout) as exc:
+                except (TimeoutError, OSError) as exc:
                     log.warning("upstream failed: %s", exc)
                     if not started and not self.wfile.closed:
                         self._json(

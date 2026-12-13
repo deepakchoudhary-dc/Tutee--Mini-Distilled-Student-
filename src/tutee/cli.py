@@ -32,6 +32,7 @@ from . import (
 )
 from .util import table, write_json
 
+
 class CliError(ValueError):
     pass
 
