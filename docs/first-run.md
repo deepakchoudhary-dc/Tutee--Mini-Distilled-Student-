@@ -44,7 +44,8 @@ through the capture gateway. That is a deliberate limitation: it exercises
 training and grading, not live proxying.
 
 The 60/15 split is deterministic from the configured seed and the capture
-fingerprints. It was not chosen by hand, so the holdout contains a mix of the
+fingerprints; rows that share a prompt always land in the same partition. It was
+not chosen by hand, so the holdout contains a mix of the
 same file kinds: 3 tests, 3 fixes, 2 refactors, 5 docs, 1 CI, and 1 chore.
 
 ## Training

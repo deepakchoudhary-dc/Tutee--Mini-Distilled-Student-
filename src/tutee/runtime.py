@@ -37,6 +37,18 @@ def gpu_report() -> tuple[bool, str]:
     return True, f"{name} ({total:.1f} GB)"
 
 
+def _encode_prompt(tokenizer, prompt: str, limit: int):
+    # The chat template already carries the special tokens; adding them again
+    # would duplicate BOS on tokenizers that define one.
+    return tokenizer(
+        prompt,
+        return_tensors="pt",
+        add_special_tokens=False,
+        truncation=True,
+        max_length=limit,
+    )
+
+
 @dataclass
 class Runtime:
     model: object
@@ -147,13 +159,7 @@ class Runtime:
 
         prompt = self._prompt(instruction, system)
         limit = max(64, self.max_length - max_new)
-        encoded = self.tokenizer(
-            prompt,
-            return_tensors="pt",
-            add_special_tokens=False,
-            truncation=True,
-            max_length=limit,
-        )
+        encoded = _encode_prompt(self.tokenizer, prompt, limit)
         encoded = {key: value.to(self.device) for key, value in encoded.items()}
         sample = temperature > 0
         kwargs = {

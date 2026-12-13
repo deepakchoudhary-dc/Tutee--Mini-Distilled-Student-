@@ -1,3 +1,4 @@
+import math
 import sys
 import types
 import unittest
@@ -24,6 +25,14 @@ class EncodeTests(unittest.TestCase):
     def test_final_accumulation_window_uses_its_actual_size(self):
         divisors = [trainer.accumulation_divisor(index, 8, 3) for index in range(8)]
         self.assertEqual(divisors, [3, 3, 3, 3, 3, 3, 2, 2])
+
+    def test_step_boundaries_match_the_scheduled_total(self):
+        for total in (1, 7, 8, 9, 64, 65):
+            for accum in (1, 3, 8):
+                steps = sum(
+                    1 for index in range(total) if trainer.should_step(index, total, accum)
+                )
+                self.assertEqual(steps, math.ceil(total / accum))
 
     def test_long_prompt_keeps_the_instruction(self):
         row = {"instruction": "HEAD " + "word " * 200, "answer": "short answer"}

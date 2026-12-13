@@ -65,6 +65,10 @@ def accumulation_divisor(batch_index: int, total_batches: int, accum: int) -> in
     return min(accum, total_batches - window_start)
 
 
+def should_step(batch_index: int, total_batches: int, accum: int) -> bool:
+    return (batch_index + 1) % accum == 0 or batch_index + 1 == total_batches
+
+
 def batch(tensors, pad_id: int):
     import torch
 
@@ -196,12 +200,16 @@ def main(job_path: str) -> int:
         return 7
 
     trainable = [p for p in model.parameters() if p.requires_grad]
-    try:
-        import bitsandbytes as bnb
+    lr = float(job.get("lr", 2e-4))
+    optimizer = torch.optim.AdamW(trainable, lr=lr)
+    if use_cuda:
+        # The 8-bit optimizer needs the CUDA kernels; on CPU it raises at step one.
+        try:
+            import bitsandbytes as bnb
 
-        optimizer = bnb.optim.PagedAdamW8bit(trainable, lr=float(job.get("lr", 2e-4)))
-    except (ImportError, AttributeError):
-        optimizer = torch.optim.AdamW(trainable, lr=float(job.get("lr", 2e-4)))
+            optimizer = bnb.optim.PagedAdamW8bit(trainable, lr=lr)
+        except (ImportError, AttributeError):
+            pass
 
     epochs = int(job.get("epochs", 2))
     batch_size = int(job.get("batch", 1))
@@ -251,7 +259,7 @@ def main(job_path: str) -> int:
                 divisor = accumulation_divisor(batch_index, steps_per_epoch, accum)
                 scaler.scale(loss / divisor).backward()
                 last_loss = float(loss.detach().cpu())
-                if (batch_index + 1) % accum == 0 or batch_index + 1 == steps_per_epoch:
+                if should_step(batch_index, steps_per_epoch, accum):
                     scaler.unscale_(optimizer)
                     torch.nn.utils.clip_grad_norm_(trainable, 1.0)
                     scale_before = scaler.get_scale()

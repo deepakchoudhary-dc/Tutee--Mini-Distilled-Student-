@@ -51,6 +51,17 @@ class CurriculumTests(unittest.TestCase):
         self.assertEqual(len(holdout_a), 15)
         self.assertFalse({row["id"] for row in train_a} & {row["id"] for row in holdout_a})
 
+    def test_unique_prompts_keep_the_split_they_had_before_grouping(self):
+        self.fill(75)
+        _train, holdout = curriculum.split(self.rows(), self.cfg)
+        expected = sorted(
+            self.rows(),
+            key=lambda row: curriculum.digest(
+                f"{self.cfg.fit.seed}:{row['fingerprint']}", 32
+            ),
+        )[:15]
+        self.assertEqual({row["id"] for row in holdout}, {row["id"] for row in expected})
+
     def test_split_keeps_duplicate_prompts_in_one_partition(self):
         self.fill(60)
         duplicate_instruction = "Write a commit message for change 0 in module 0"

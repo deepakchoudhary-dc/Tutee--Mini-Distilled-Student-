@@ -96,7 +96,14 @@ def split(
     groups: dict[str, list[dict[str, Any]]] = {}
     for row in rows:
         groups.setdefault(_prompt_key(row), []).append(row)
-    ordered = sorted(groups, key=lambda key: digest(f"{cfg.fit.seed}:{key}", 32))
+    # Order by each group's smallest fingerprint so corpora without duplicate
+    # prompts keep the split they had before grouping existed.
+    ordered = sorted(
+        groups,
+        key=lambda key: digest(
+            f"{cfg.fit.seed}:{min(row['fingerprint'] for row in groups[key])}", 32
+        ),
+    )
     holdout_target = max(cfg.fit.min_holdout, round(len(rows) * cfg.fit.holdout))
     max_holdout = len(rows) - cfg.fit.min_examples
     train: list[dict[str, Any]] = []

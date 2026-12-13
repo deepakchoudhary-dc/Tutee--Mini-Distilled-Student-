@@ -17,8 +17,13 @@ if (-not (Test-Path $Python)) {
 & $Python -m pip install -e .
 
 if ($Ml) {
-    Write-Host "Installing the CUDA 12.8 PyTorch build (large download)..."
-    & $Python -m pip install torch --index-url https://download.pytorch.org/whl/cu128
+    if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
+        Write-Host "NVIDIA GPU found; installing the CUDA 12.8 PyTorch build (large download)..."
+        & $Python -m pip install torch --index-url https://download.pytorch.org/whl/cu128
+    } else {
+        Write-Host "No NVIDIA GPU found; installing the CPU PyTorch build..."
+        & $Python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+    }
     & $Python -m pip install -e ".[ml,dev]"
 }
 

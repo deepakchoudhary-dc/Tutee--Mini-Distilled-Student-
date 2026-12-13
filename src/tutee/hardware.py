@@ -1,7 +1,8 @@
 """Detect the machine Tutee is running on and suggest a workable student size.
 
-Nothing here imports torch. The profile must work before the ML stack exists, and
-it must never turn a missing GPU into a crash: CPU-only is a supported, slow path.
+The profile must work before the ML stack exists, and it must never turn a missing
+GPU into a crash: CPU-only is a supported, slow path. torch is imported once, and
+only when nvidia-smi does not already report a CUDA device.
 """
 
 from __future__ import annotations
@@ -121,17 +122,7 @@ def _nvidia() -> Gpu:
         )
     except (OSError, subprocess.SubprocessError):
         return Gpu()
-    line = next((item for item in result.stdout.splitlines() if item.strip()), "")
-    if not line:
-        return Gpu()
-    parts = [part.strip() for part in line.split(",")]
-    name = parts[0] if parts else "NVIDIA GPU"
-    try:
-        vram = float(parts[1]) / 1024 if len(parts) > 1 else 0.0
-    except ValueError:
-        vram = 0.0
-    driver = parts[2] if len(parts) > 2 else ""
-    return Gpu(name=name, vram_gb=round(vram, 1), driver=driver, backend="cuda")
+    return parse_nvidia_smi(result.stdout)
 
 
 def _torch_gpu() -> Gpu:

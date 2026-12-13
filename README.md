@@ -122,15 +122,15 @@ It sets `TUTEE_HOME`, `HF_HOME`, and `TORCH_HOME` under the repository. The inst
 
 ### Training stack
 
-Install the CUDA build of PyTorch first. `cu128` supports Turing and has Python 3.13 Windows wheels. A newer driver is backward-compatible.
+`.\bootstrap.ps1 -Ml` installs PyTorch and the ML extras. It uses the CUDA 12.8 build when `nvidia-smi` is on the PATH and the CPU build otherwise. `cu128` supports Turing and has Python 3.13 Windows wheels; a newer driver is backward-compatible. To install by hand:
 
 ```powershell
-pip install torch --index-url https://download.pytorch.org/whl/cu128
+pip install torch --index-url https://download.pytorch.org/whl/cu128  # or .../cpu
 pip install -e ".[ml,dev]"
 tutee doctor
 ```
 
-This is a large download (roughly 2.5 GB for torch). `transformers`, `peft`, `accelerate`, `bitsandbytes`, `safetensors`, and `numpy` are small by comparison. `torch` is intentionally not in the `ml` extra so pip does not replace your CUDA build with a CPU wheel.
+The CUDA build is roughly 2.5 GB; the CPU build is much smaller. `transformers`, `peft`, `accelerate`, `bitsandbytes`, `safetensors`, and `numpy` are small by comparison. `torch` is intentionally not in the `ml` extra so pip does not replace your CUDA build with a CPU wheel.
 
 Tutee pins `transformers<5` on Windows. Transformers 5 enables hub kernels by default, which imports Triton; Triton has no Windows wheel. The 4.x line uses the standard PyTorch kernels.
 
