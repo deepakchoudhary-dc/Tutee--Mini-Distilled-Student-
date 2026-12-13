@@ -1,0 +1,19 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.Tutee/
+.tutee/
+.cache/
+.tmp/
+runs/
+*.db
+*.db-wal
+*.db-shm
+.env
+# editor/agent telemetry hooks dropped into .github by local tooling
+.github/modernize/
