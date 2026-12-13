@@ -154,28 +154,23 @@ def effective(cfg: Config) -> Resolved:
             vram_gb=0.0,
             note="user-supplied Hugging Face repo or local path",
         )
-        if not hardware.detect().has_cuda:
-            return Resolved(
-                spec=spec,
-                quant="none",
-                dtype="float32",
-                max_seq=min(cfg.model.max_seq, 512),
-                batch=1,
-                rank=min(cfg.fit.rank, 8),
-                reason="custom base model on CPU",
-            )
+        reason = "custom base model"
+    elif cfg.model.key == "auto":
+        return recommend()
+    else:
+        spec = get(cfg.model.key)
+        reason = f"explicit model {spec.key}"
+
+    if not hardware.detect().has_cuda:
         return Resolved(
             spec=spec,
-            quant=cfg.model.quant,
-            dtype=cfg.model.dtype,
-            max_seq=cfg.model.max_seq,
-            batch=cfg.fit.batch,
-            rank=cfg.fit.rank,
-            reason="custom base model",
+            quant="none",
+            dtype="float32",
+            max_seq=min(cfg.model.max_seq, 512),
+            batch=1,
+            rank=min(cfg.fit.rank, 8),
+            reason=f"{reason} on CPU",
         )
-    if cfg.model.key == "auto":
-        return recommend()
-    spec = get(cfg.model.key)
     return Resolved(
         spec=spec,
         quant=cfg.model.quant,
@@ -183,7 +178,7 @@ def effective(cfg: Config) -> Resolved:
         max_seq=cfg.model.max_seq,
         batch=cfg.fit.batch,
         rank=cfg.fit.rank,
-        reason=f"explicit model {spec.key}",
+        reason=reason,
     )
 
 

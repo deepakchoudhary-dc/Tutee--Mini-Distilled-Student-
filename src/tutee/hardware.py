@@ -160,7 +160,11 @@ def _apple_mps() -> Gpu:
 
 @lru_cache(maxsize=1)
 def detect() -> Profile:
-    gpu = _nvidia() or _torch_gpu() or _apple_mps()
+    gpu = _nvidia()
+    if gpu.backend != "cuda":
+        gpu = _torch_gpu()
+    if gpu.backend != "cuda":
+        gpu = _apple_mps()
     return Profile(
         os_name=platform.system(),
         machine=platform.machine(),

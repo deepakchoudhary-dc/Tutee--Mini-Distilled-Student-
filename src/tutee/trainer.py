@@ -60,6 +60,11 @@ def encode(tokenizer, row: dict[str, Any], max_seq: int) -> tuple[list[int], lis
     return input_ids, labels
 
 
+def accumulation_divisor(batch_index: int, total_batches: int, accum: int) -> int:
+    window_start = batch_index // accum * accum
+    return min(accum, total_batches - window_start)
+
+
 def batch(tensors, pad_id: int):
     import torch
 
@@ -227,7 +232,7 @@ def main(job_path: str) -> int:
         for _ in range(epochs):
             order = list(range(len(tensors)))
             rng.shuffle(order)
-            for start in range(0, len(order), batch_size):
+            for batch_index, start in enumerate(range(0, len(order), batch_size)):
                 chunk = [tensors[index] for index in order[start : start + batch_size]]
                 input_ids, attention, labels = batch(chunk, pad_id)
                 if use_cuda:
@@ -243,9 +248,10 @@ def main(job_path: str) -> int:
                         labels=labels,
                     )
                     loss = output.loss
-                scaler.scale(loss / accum).backward()
+                divisor = accumulation_divisor(batch_index, steps_per_epoch, accum)
+                scaler.scale(loss / divisor).backward()
                 last_loss = float(loss.detach().cpu())
-                if (start // batch_size + 1) % accum == 0 or start + batch_size >= len(order):
+                if (batch_index + 1) % accum == 0 or batch_index + 1 == steps_per_epoch:
                     scaler.unscale_(optimizer)
                     torch.nn.utils.clip_grad_norm_(trainable, 1.0)
                     scale_before = scaler.get_scale()

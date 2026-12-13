@@ -83,23 +83,33 @@ def _clean(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def split(
     rows: list[dict[str, Any]], cfg: Config
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    if len(rows) < cfg.fit.min_examples:
+    minimum = cfg.fit.min_examples + cfg.fit.min_holdout
+    if len(rows) < minimum:
         raise CurriculumError(
-            f"topic has {len(rows)} usable examples; need at least {cfg.fit.min_examples}"
+            f"topic has {len(rows)} usable examples; need at least {minimum} "
+            f"({cfg.fit.min_examples} training + {cfg.fit.min_holdout} holdout)"
         )
-    ordered = sorted(
-        rows,
-        key=lambda row: digest(f"{cfg.fit.seed}:{row['fingerprint']}", 32),
-    )
-    holdout_n = max(cfg.fit.min_holdout, round(len(ordered) * cfg.fit.holdout))
-    if holdout_n > len(ordered) - 10:
-        holdout_n = len(ordered) - 10
-    if holdout_n < cfg.fit.min_holdout:
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        prompt = (row.get("system") or "") + "\x00" + row["instruction"]
+        groups.setdefault(digest(prompt, 32), []).append(row)
+    ordered = sorted(groups, key=lambda key: digest(f"{cfg.fit.seed}:{key}", 32))
+    holdout_target = max(cfg.fit.min_holdout, round(len(rows) * cfg.fit.holdout))
+    max_holdout = len(rows) - cfg.fit.min_examples
+    train: list[dict[str, Any]] = []
+    holdout: list[dict[str, Any]] = []
+    for key in ordered:
+        group = groups[key]
+        if len(holdout) < holdout_target and len(holdout) + len(group) <= max_holdout:
+            holdout.extend(group)
+        else:
+            train.extend(group)
+    if len(holdout) < cfg.fit.min_holdout:
         raise CurriculumError(
-            f"only {len(ordered)} examples; cannot hold out {cfg.fit.min_holdout} "
-            "and still leave 10 for training"
+            f"only {len(holdout)} holdout examples from distinct prompts; "
+            f"need at least {cfg.fit.min_holdout}"
         )
-    return ordered[holdout_n:], ordered[:holdout_n]
+    return train, holdout
 
 
 def _replay(conn, cfg: Config, topic: str, run_id: str) -> list[dict[str, Any]]:

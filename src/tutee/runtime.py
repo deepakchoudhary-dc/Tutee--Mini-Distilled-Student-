@@ -89,6 +89,8 @@ class Runtime:
             "bfloat16": torch.bfloat16,
             "float32": torch.float32,
         }[dtype_name or resolved.dtype]
+        if not use_cuda and dtype == torch.float16:
+            dtype = torch.float32
         kwargs = {"device_map": {"": 0} if use_cuda else "cpu", "torch_dtype": dtype}
         if use_quant == "nf4":
             from transformers import BitsAndBytesConfig

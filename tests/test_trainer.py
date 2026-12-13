@@ -21,6 +21,10 @@ class FakeTokenizer:
 
 
 class EncodeTests(unittest.TestCase):
+    def test_final_accumulation_window_uses_its_actual_size(self):
+        divisors = [trainer.accumulation_divisor(index, 8, 3) for index in range(8)]
+        self.assertEqual(divisors, [3, 3, 3, 3, 3, 3, 2, 2])
+
     def test_long_prompt_keeps_the_instruction(self):
         row = {"instruction": "HEAD " + "word " * 200, "answer": "short answer"}
         ids, labels = trainer.encode(FakeTokenizer(), row, max_seq=64)

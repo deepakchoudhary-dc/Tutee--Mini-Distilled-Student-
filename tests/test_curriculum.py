@@ -51,10 +51,63 @@ class CurriculumTests(unittest.TestCase):
         self.assertEqual(len(holdout_a), 15)
         self.assertFalse({row["id"] for row in train_a} & {row["id"] for row in holdout_a})
 
+    def test_split_keeps_duplicate_prompts_in_one_partition(self):
+        self.fill(60)
+        duplicate_instruction = "Write a commit message for change 0 in module 0"
+        ledger.add_capture(
+            self.conn,
+            source="anthropic",
+            instruction=duplicate_instruction,
+            answer="chore: adjust change 0",
+            topic="commit-message",
+        )
+        train, holdout = curriculum.split(self.rows(), self.cfg)
+        train_prompts = {row["instruction"] for row in train}
+        holdout_prompts = {row["instruction"] for row in holdout}
+        self.assertFalse(train_prompts & holdout_prompts)
+        self.assertGreaterEqual(len(train), self.cfg.fit.min_examples)
+        self.assertGreaterEqual(len(holdout), self.cfg.fit.min_holdout)
+
     def test_too_few_examples(self):
         self.fill(20)
         with self.assertRaises(curriculum.CurriculumError):
             curriculum.split(self.rows(), self.cfg)
+
+    def test_split_preserves_configured_training_minimum(self):
+        self.fill(54)
+        with self.assertRaisesRegex(curriculum.CurriculumError, "need at least 55"):
+            curriculum.split(self.rows(), self.cfg)
+
+        ledger.add_capture(
+            self.conn,
+            source="anthropic",
+            instruction="Write a commit message for change 54 in module 54",
+            answer="feat: add change 54",
+            topic="commit-message",
+        )
+        train, holdout = curriculum.split(self.rows(), self.cfg)
+        self.assertEqual(len(train), 40)
+        self.assertEqual(len(holdout), 15)
+
+    def test_frontier_requires_ten_training_rows(self):
+        self.fill(60)
+        self.cfg.fit.frontier = True
+        rows = self.rows()
+        initial_train, _ = curriculum.split(rows, self.cfg)
+        keep = {row["instruction"] for row in initial_train[:5]}
+        answers = {row["instruction"]: row["answer"] for row in rows}
+
+        def sampler(instruction, system, temperature, max_new):
+            return "unrelated answer" if instruction in keep else answers[instruction]
+
+        with self.assertRaisesRegex(curriculum.CurriculumError, "fewer than 10"):
+            curriculum.prepare(
+                self.conn,
+                self.cfg,
+                "commit-message",
+                "run-under-minimum",
+                sampler=sampler,
+            )
 
     def test_prepare_writes_data(self):
         self.fill()

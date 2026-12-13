@@ -94,7 +94,7 @@ class CliTests(unittest.TestCase):
 
     def test_train_dry_run_and_fake_trainer(self):
         self.assertEqual(self.run_cli("setup", "--yes")[0], 0)
-        self.fill()
+        self.fill(60)
         code, out, err = self.run_cli("train", "commit-message", "--dry-run", "--no-frontier")
         self.assertEqual(code, 0, err)
         self.assertIn("dry run", out)

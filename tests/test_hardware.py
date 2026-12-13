@@ -1,10 +1,11 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tutee import hardware, models  # noqa: E402
+from tutee import hardware, models, settings  # noqa: E402
 
 
 def profile(vram=0.0, ram=16.0, disk=100.0):
@@ -35,6 +36,42 @@ class HardwareTests(unittest.TestCase):
         self.assertEqual(result.key, "coder-0.5b")
         self.assertEqual(result.quant, "none")
         self.assertEqual(result.dtype, "float32")
+
+    def test_explicit_catalog_model_uses_cpu_defaults_without_cuda(self):
+        cfg = settings.Config.defaults()
+        cfg.model.key = "coder-0.5b"
+        with patch.object(hardware, "detect", return_value=profile()):
+            result = models.effective(cfg)
+        self.assertEqual(result.quant, "none")
+        self.assertEqual(result.dtype, "float32")
+        self.assertEqual(result.max_seq, 512)
+        self.assertEqual(result.rank, 8)
+
+    def test_torch_gpu_fallback_when_nvidia_smi_is_unavailable(self):
+        expected = hardware.Gpu(name="Torch GPU", vram_gb=8.0, backend="cuda")
+        hardware.detect.cache_clear()
+        try:
+            with (
+                patch.object(hardware, "_nvidia", return_value=hardware.Gpu()),
+                patch.object(hardware, "_torch_gpu", return_value=expected),
+                patch.object(hardware, "_apple_mps", return_value=hardware.Gpu()),
+            ):
+                self.assertEqual(hardware.detect().gpu, expected)
+        finally:
+            hardware.detect.cache_clear()
+
+    def test_apple_mps_fallback(self):
+        expected = hardware.Gpu(name="Apple Silicon (MPS)", backend="mps")
+        hardware.detect.cache_clear()
+        try:
+            with (
+                patch.object(hardware, "_nvidia", return_value=hardware.Gpu()),
+                patch.object(hardware, "_torch_gpu", return_value=hardware.Gpu()),
+                patch.object(hardware, "_apple_mps", return_value=expected),
+            ):
+                self.assertEqual(hardware.detect().gpu, expected)
+        finally:
+            hardware.detect.cache_clear()
 
     def test_parse_nvidia_smi(self):
         gpu = hardware.parse_nvidia_smi("NVIDIA GeForce GTX 1650 Ti, 4096, 592.82\n")
